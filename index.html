@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#0b0d14">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Studio V3">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<title>Photo / Video Studio V3</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;background:#080a11;color:#f5f7fb;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Helvetica Neue",sans-serif}
+body{min-height:100dvh;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}
+.app{max-width:760px;margin:auto;padding:18px 16px 34px}.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px}
+h1{font-size:28px;margin:0}.sub{color:#9da5b8;font-size:13px;margin-top:4px}
+.card{background:#151925;border:1px solid #252b3b;border-radius:22px;padding:17px;margin:12px 0}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+button,.filebtn{appearance:none;border:0;border-radius:15px;min-height:50px;padding:12px 14px;background:#2879ee;color:white;font-size:16px;font-weight:650;text-align:center;display:flex;align-items:center;justify-content:center}
+button.secondary{background:#252b3b}.filebtn{cursor:pointer}.filebtn input{display:none}
+button:active,.filebtn:active{transform:scale(.98)}
+.preview{width:100%;max-height:52vh;object-fit:contain;border-radius:16px;background:#090b12;display:none}
+.controls{display:grid;grid-template-columns:1fr 1fr;gap:12px}.control{background:#0e111a;border-radius:14px;padding:12px}
+label{display:block;font-size:13px;color:#aab1c2;margin-bottom:7px}input[type=range]{width:100%}
+.value{float:right;color:white}.check{display:flex;gap:8px;align-items:center;margin:10px 0;color:#dce1eb}
+#empty{text-align:center;color:#9da5b8;padding:22px 5px}.history-item{display:flex;gap:10px;align-items:center;border-top:1px solid #292e3d;padding:10px 0}
+.thumb{width:54px;height:54px;border-radius:10px;object-fit:cover;background:#0a0d14}.history-info{flex:1;font-size:13px}.history-info small{color:#8f97aa}
+.status{font-size:13px;color:#aab1c2;line-height:1.5}
+footer{text-align:center;color:#687084;font-size:11px;padding:15px}
+</style>
+</head>
+<body>
+<main class="app">
+<header class="top">
+  <div><h1>Photo / Video Studio</h1><div class="sub">iPhone Home Screen • V3</div></div>
+</header>
+
+<section class="card">
+  <div class="row">
+    <label class="filebtn">📷 Foto(s)<input id="images" type="file" accept="image/*" multiple></label>
+    <label class="filebtn">🎬 Vídeo<input id="videoFile" type="file" accept="video/*"></label>
+  </div>
+  <div id="empty">Escolha uma foto ou vídeo para começar.</div>
+  <img id="imagePreview" class="preview">
+  <video id="videoPreview" class="preview" controls playsinline></video>
+</section>
+
+<section class="card" id="imageTools" style="display:none">
+  <div class="controls">
+    <div class="control"><label>Rotação <span class="value" id="rotVal">0°</span></label><input id="rotation" type="range" min="0" max="270" step="90" value="0"></div>
+    <div class="control"><label>Brilho <span class="value" id="brightVal">100%</span></label><input id="brightness" type="range" min="50" max="150" value="100"></div>
+    <div class="control"><label>Contraste <span class="value" id="contrastVal">100%</span></label><input id="contrast" type="range" min="50" max="150" value="100"></div>
+    <div class="control"><label>Saturação <span class="value" id="satVal">100%</span></label><input id="saturation" type="range" min="0" max="200" value="100"></div>
+  </div>
+  <div class="check"><input id="flipH" type="checkbox"> Espelhar horizontalmente</div>
+  <div class="row"><button id="applyBtn">Aplicar / Pré-visualizar</button><button class="secondary" id="resetBtn">Restaurar</button></div>
+  <button id="saveBtn" style="margin-top:10px">💾 Salvar imagem processada</button>
+</section>
+
+<section class="card" id="videoTools" style="display:none">
+  <p class="status">O vídeo pode ser reproduzido diretamente no iPhone. Para exportação avançada (incluindo Live Photo), será necessário processamento adicional compatível com o formato desejado.</p>
+  <button id="saveVideoBtn">⬇️ Salvar vídeo original</button>
+</section>
+
+<section class="card">
+  <h3 style="margin-top:0">Histórico</h3>
+  <div id="history"><div class="status">Nenhum arquivo salvo nesta sessão.</div></div>
+  <button class="secondary" id="clearHistory">Limpar histórico</button>
+</section>
+
+<footer>Os dados do histórico são armazenados localmente no navegador.</footer>
+</main>
+
+<canvas id="canvas" style="display:none"></canvas>
+
+<script>
+const $=id=>document.getElementById(id);
+let originalImage=null, currentVideoURL=null, currentImageName="imagem";
+
+const state={rotation:0,brightness:100,contrast:100,saturation:100,flipH:false};
+
+function showImage(src){
+  $("empty").style.display="none"; $("videoPreview").style.display="none";
+  $("imagePreview").src=src; $("imagePreview").style.display="block";
+  $("imageTools").style.display="block"; $("videoTools").style.display="none";
+}
+function showVideo(url){
+  $("empty").style.display="none"; $("imagePreview").style.display="none";
+  $("videoPreview").src=url; $("videoPreview").style.display="block";
+  $("videoTools").style.display="block"; $("imageTools").style.display="none";
+}
+
+$("images").onchange=e=>{
+ const f=e.target.files?.[0]; if(!f)return;
+ currentImageName=f.name.replace(/\.[^.]+$/,"");
+ const url=URL.createObjectURL(f); const img=new Image();
+ img.onload=()=>{originalImage=img; reset(); showImage(url)}; img.src=url;
+};
+$("videoFile").onchange=e=>{
+ const f=e.target.files?.[0]; if(!f)return;
+ if(currentVideoURL)URL.revokeObjectURL(currentVideoURL);
+ currentVideoURL=URL.createObjectURL(f); showVideo(currentVideoURL);
+};
+
+function sync(){
+ state.rotation=+$("rotation").value; state.brightness=+$("brightness").value;
+ state.contrast=+$("contrast").value; state.saturation=+$("saturation").value;
+ state.flipH=$("flipH").checked;
+ $("rotVal").textContent=state.rotation+"°"; $("brightVal").textContent=state.brightness+"%";
+ $("contrastVal").textContent=state.contrast+"%"; $("satVal").textContent=state.saturation+"%";
+}
+["rotation","brightness","contrast","saturation","flipH"].forEach(id=>$(id).oninput=sync);
+
+function render(){
+ if(!originalImage)return;
+ sync(); const c=$("canvas"),ctx=c.getContext("2d");
+ const r=state.rotation*Math.PI/180;
+ const swap=state.rotation===90||state.rotation===270;
+ c.width=swap?originalImage.height:originalImage.width;
+ c.height=swap?originalImage.width:originalImage.height;
+ ctx.save();ctx.translate(c.width/2,c.height/2);ctx.rotate(r);
+ ctx.scale(state.flipH?-1:1,1);
+ ctx.filter=`brightness(${state.brightness}%) contrast(${state.contrast}%) saturate(${state.saturation}%)`;
+ ctx.drawImage(originalImage,-originalImage.width/2,-originalImage.height/2);
+ ctx.restore();
+ $("imagePreview").src=c.toDataURL("image/jpeg",.92);
+}
+$("applyBtn").onclick=render;
+function reset(){
+ $("rotation").value=0;$("brightness").value=100;$("contrast").value=100;$("saturation").value=100;$("flipH").checked=false;sync();
+ if(originalImage)$("imagePreview").src=originalImage.src;
+}
+$("resetBtn").onclick=reset;
+
+function addHistory(dataURL,name){
+ let h=JSON.parse(localStorage.getItem("studioHistory")||"[]");
+ h.unshift({src:dataURL,name,time:new Date().toLocaleString("pt-BR")});h=h.slice(0,12);
+ localStorage.setItem("studioHistory",JSON.stringify(h));loadHistory();
+}
+function loadHistory(){
+ const h=JSON.parse(localStorage.getItem("studioHistory")||"[]");const el=$("history");el.innerHTML="";
+ if(!h.length){el.innerHTML='<div class="status">Nenhum arquivo salvo nesta sessão.</div>';return}
+ h.forEach(x=>{const d=document.createElement("div");d.className="history-item";
+ d.innerHTML=`<img class="thumb" src="${x.src}"><div class="history-info"><b>${x.name}</b><br><small>${x.time}</small></div>`;
+ d.onclick=()=>{showImage(x.src);const img=new Image();img.onload=()=>originalImage=img;img.src=x.src};el.appendChild(d)});
+}
+$("saveBtn").onclick=()=>{
+ if(!originalImage)return;render();const data=$("canvas").toDataURL("image/jpeg",.92);
+ const a=document.createElement("a");a.href=data;a.download=currentImageName+"_editado.jpg";a.click();
+ addHistory(data,currentImageName+"_editado.jpg");
+};
+$("saveVideoBtn").onclick=()=>{
+ if(!currentVideoURL)return;const a=document.createElement("a");a.href=currentVideoURL;a.download="video.mp4";a.click();
+};
+$("clearHistory").onclick=()=>{localStorage.removeItem("studioHistory");loadHistory()};
+loadHistory();
+
+if("serviceWorker"in navigator && location.protocol==="https:"){
+ navigator.serviceWorker.register("./sw.js").catch(console.log);
+}
+</script>
+</body>
+</html>
